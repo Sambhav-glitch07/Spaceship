@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Space Fighter: Realistic Edition</title>
+    <style>
+        /* --- Modern CSS Reset & Fonts --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+
+        body {
+            background-color: #020617; 
+            display: flex; align-items: center; justify-content: center;
+            height: 100vh; overflow: hidden; touch-action: none; color: #f8fafc;
+        }
+
+        #game-wrapper {
+            position: relative; width: 100%; max-width: 500px; height: 100vh; max-height: 800px;
+            background-color: #020617; box-shadow: 0 0 50px rgba(56, 189, 248, 0.2); overflow: hidden;
+        }
+
+        @media (min-width: 500px) {
+            #game-wrapper { height: 90vh; border-radius: 16px; border: 1px solid #1e293b; }
+        }
+
+        canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+        /* --- UI Layers --- */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+        }
+
+        .hud {
+            position: absolute; top: 15px; width: 100%; padding: 0 10px;
+            display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center;
+            opacity: 0; transition: opacity 0.3s; pointer-events: auto;
+        }
+
+        .pill {
+            font-size: 12px; font-weight: 700; color: #ffffff;
+            background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(8px);
+            padding: 6px 10px; border-radius: 50px; border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3); letter-spacing: 0.5px;
+        }
+
+        #themeBtn {
+            cursor: pointer; background: linear-gradient(135deg, #8b5cf6, #d946ef);
+            border: none; transition: transform 0.1s;
+        }
+        #themeBtn:active { transform: scale(0.9); }
+
+        .health-pill { color: #ef4444; border-color: rgba(239, 68, 68, 0.3); }
+
+        .sleek-panel {
+            background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px);
+            padding: 30px; border-radius: 20px; border: 1px solid rgba(56, 189, 248, 0.3);
+            text-align: center; pointer-events: auto;
+            display: none; width: 85%; max-width: 350px;
+        }
+
+        .sleek-panel h1 { font-size: 2rem; font-weight: 800; color: #e0f2fe; margin-bottom: 5px; text-transform: uppercase;}
+        .sleek-panel p { color: #94a3b8; margin-bottom: 20px; font-size: 0.9rem;}
+        
+        button.start-btn {
+            background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border: none;
+            padding: 14px 32px; font-size: 1.1rem; font-weight: 700; border-radius: 50px;
+            cursor: pointer; width: 100%; text-transform: uppercase;
+        }
+        button.start-btn:active { transform: scale(0.95); }
+
+        .upload-btn {
+            display: inline-block; background: rgba(255, 255, 255, 0.1);
+            border: 1px dashed rgba(56, 189, 248, 0.5); color: #38bdf8;
+            padding: 10px 20px; border-radius: 10px; cursor: pointer;
+            font-size: 0.9rem; margin-bottom: 20px; width: 100%; transition: all 0.2s;
+        }
+        .upload-btn:hover { background: rgba(56, 189, 248, 0.2); border-style: solid; }
+
+        /* --- Minecraft Achievement Style --- */
+        #achievementPopup {
+            position: absolute; top: -100px; right: 20px; 
+            background-color: #212121; border: 3px solid #555555;
+            border-top-color: #aaaaaa; border-left-color: #aaaaaa;
+            display: flex; align-items: center; padding: 10px 15px;
+            box-shadow: 5px 5px 0px rgba(0,0,0,0.5);
+            transition: top 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 1000; pointer-events: none; width: 250px;
+        }
+
+        .ach-icon { font-size: 24px; margin-right: 15px; }
+        .ach-text-container { display: flex; flex-direction: column; text-align: left;}
+        .ach-title { color: #FFFF55; font-family: monospace; font-size: 12px; margin-bottom: 2px;}
+        .ach-desc { color: #FFFFFF; font-family: monospace; font-size: 11px; }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <canvas id="gameCanvas" width="400" height="700"></canvas>
+        
+        <div id="ui-layer">
+            <div class="hud" id="hud">
+                <button class="pill" id="themeBtn" onclick="toggleTheme()">🌌 Theme</button>
+                <div class="pill" id="scoreDisplay">SCORE: 0</div>
+                <div class="pill" id="killsDisplay">KILLS: 0</div>
+                <div class="pill" id="altDisplay">ALT: 0m</div>
+                <div class="pill health-pill" id="healthDisplay">HP: 100</div>
+            </div>
+            
+            <div id="startScreen" class="sleek-panel" style="display: block;">
+                <h1>NEON STRIKE</h1>
+                <p>Survive. Dodge. Collect health kits.</p>
+                
+                <label for="shipUpload" class="upload-btn" id="uploadLabel">📸 Upload Custom Ship</label>
+                <input type="file" id="shipUpload" accept="image/*" style="display: none;">
+                
+                <button class="start-btn" onclick="startGame()">Launch Ship</button>
+            </div>
+
+            <div id="gameOverScreen" class="sleek-panel">
+                <h1 style="color: #ef4444;">M.I.A.</h1>
+                <p>Your ship was destroyed.</p>
+                <div id="finalScore" style="font-size:1.5rem; color:#38bdf8; font-weight:bold; margin-bottom: 20px;">SCORE: 0</div>
+                <button class="start-btn" onclick="resetGame()" style="background: #ef4444;">Deploy Again</button>
+            </div>
+
+            <div id="achievementPopup">
+                <div class="ach-icon" id="achIcon">🏆</div>
+                <div class="ach-text-container">
+                    <div class="ach-title">Achievement Get!</div>
+                    <div class="ach-desc" id="achDesc">Desc goes here</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const GAME_WIDTH = 400; const GAME_HEIGHT = 700;
+
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const hud = document.getElementById('hud');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const killsDisplay = document.getElementById('killsDisplay');
+        const altDisplay = document.getElementById('altDisplay');
+        const healthDisplay = document.getElementById('healthDisplay');
+        const achPopup = document.getElementById('achievementPopup');
+        const achDesc = document.getElementById('achDesc');
+        const achIcon = document.getElementById('achIcon');
+        const uploadLabel = document.getElementById('uploadLabel');
+
+        let isGameRunning = false;
+        let frames = 0;
+        let score = 0;
+        let kills = 0;
+        let altitude = 0;
+        let currentTheme = 0; 
+        let customShipImg = null; 
+
+        document.getElementById('shipUpload').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    customShipImg = new Image();
+                    customShipImg.src = event.target.result;
+                    uploadLabel.innerText = "✅ Custom Ship Loaded!";
+                    uploadLabel.style.borderColor = "#4ade80";
+                    uploadLabel.style.color = "#4ade80";
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        const achievements = {
+            firstKill: false, tookDamage: false, score100: false,
+            themeChanged: false, highFlyer: false, closeCall: false,
+            veteran: false, survivalist: false
+        };
+
+        let audioCtx;
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playSynth(type, freq, dropFreq, dur, vol) {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (dropFreq) osc.frequency.exponentialRampToValueAtTime(dropFreq, now + dur);
+            gain.gain.setValueAtTime(vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(now); osc.stop(now + dur);
+        }
+
+        function playPlayerLaser() { playSynth('sine', 600, 400, 0.15, 0.05); }
+        function playEnemyLaser() { playSynth('sawtooth', 400, 50, 0.15, 0.08); }
+        function playExplosion() { playSynth('sawtooth', 100, 10, 0.3, 0.2); }
+        
+        function playAchievementChime() {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            function ding(f, t) {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine'; osc.frequency.value = f;
+                gain.gain.setValueAtTime(0.2, t);
+                gain.gain.exponentialRampToValueAtTime(0.01, t + 0.5);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(t); osc.stop(t + 0.5);
+            }
+            ding(880, now); ding(1108.73, now + 0.15); 
+        }
+
+        function playHealSound() {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            function blip(f, t) {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine'; osc.frequency.value = f;
+                gain.gain.setValueAtTime(0.2, t);
+                gain.gain.exponentialRampToValueAtTime(0.01, t + 0.2);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(t); osc.stop(t + 0.2);
+            }
+            blip(400, now); blip(600, now + 0.05); blip(800, now + 0.1);
+        }
+
+        let achTimeout;
+        function unlockAchievement(id, title, icon) {
+            if (achievements[id]) return;
+            achievements[id] = true;
+            achIcon.innerText = icon; achDesc.innerText = title;
+            achPopup.style.top = "20px"; 
+            playAchievementChime();
+            clearTimeout(achTimeout);
+            achTimeout = setTimeout(() => { achPopup.style.top = "-100px"; }, 3000);
+        }
+
+        function toggleTheme() {
+            currentTheme = currentTheme === 0 ? 1 : 0;
+            unlockAchievement('themeChanged', 'Dimension Shifter', '🔮');
+        }
+
+        const stars = Array.from({length: 100}, () => ({
+            x: Math.random() * GAME_WIDTH, y: Math.random() * GAME_HEIGHT,
+            r: Math.random() * 1.5, s: Math.random() * 2 + 0.5
+        }));
+        let gridOffset = 0;
+
+        function drawBackground() {
+            if (currentTheme === 0) {
+                ctx.fillStyle = 'rgba(2, 6, 23, 0.5)'; 
+                ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+                ctx.fillStyle = '#ffffff';
+                stars.forEach(star => {
+                    ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI*2); ctx.fill();
+                    if (isGameRunning) {
+                        star.y += star.s;
+                        if (star.y > GAME_HEIGHT) { star.y = 0; star.x = Math.random() * GAME_WIDTH; }
+                    }
+                });
+            } else {
+                ctx.fillStyle = 'rgba(46, 16, 101, 0.5)'; 
+                ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+                ctx.strokeStyle = 'rgba(217, 70, 239, 0.3)'; 
+                ctx.lineWidth = 2;
+                for(let i=0; i<GAME_WIDTH; i+=40) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, GAME_HEIGHT); ctx.stroke(); }
+                if (isGameRunning) gridOffset = (gridOffset + 2) % 40;
+                for(let i=0; i<GAME_HEIGHT; i+=40) { ctx.beginPath(); ctx.moveTo(0, i + gridOffset); ctx.lineTo(GAME_WIDTH, i + gridOffset); ctx.stroke(); }
+            }
+
+            // Game By Sambhav Watermark
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+            ctx.font = 'bold 12px monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText('Game By Sambhav', GAME_WIDTH - 10, GAME_HEIGHT - 10);
+        }
+
+        let particles = [];
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x; this.y = y;
+                this.vx = (Math.random() - 0.5) * 6; this.vy = (Math.random() - 0.5) * 6;
+                this.r = Math.random() * 3 + 1; this.c = color; this.a = 1;
+            }
+            update() { this.x += this.vx; this.y += this.vy; this.a -= 0.02; }
+            draw() {
+                ctx.globalAlpha = this.a; ctx.fillStyle = this.c;
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI*2); ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+        function explode(x, y, color) {
+            playExplosion();
+            for(let i=0; i<15; i++) particles.push(new Particle(x, y, color));
+        }
+
+        let kits = [];
+        class HealthKit {
+            constructor(x, y) {
+                this.x = x; this.y = y; this.r = 12; this.speed = 2.5;
+            }
+            update() { this.y += this.speed; }
+            draw() {
+                ctx.save();
+                ctx.shadowBlur = 15; ctx.shadowColor = '#22c55e';
+                ctx.fillStyle = '#22c55e'; 
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = '#ffffff'; 
+                ctx.fillRect(this.x - 2, this.y - 7, 4, 14); 
+                ctx.fillRect(this.x - 7, this.y - 2, 14, 4); 
+                ctx.restore();
+            }
+        }
+
+        // --- REALISTIC SPACESHIP DRAWING ---
+        const player = {
+            x: GAME_WIDTH / 2, y: GAME_HEIGHT - 80, w: 50, h: 60, hp: 100,
+            draw() {
+                ctx.save(); ctx.translate(this.x, this.y);
+                
+                if (customShipImg) {
+                    ctx.shadowBlur = 10; ctx.shadowColor = '#38bdf8';
+                    ctx.drawImage(customShipImg, -this.w/2, -this.h/2, this.w, this.h);
+                } else {
+                    // 1. Dual Glowing Thrusters
+                    ctx.shadowBlur = 15; ctx.shadowColor = '#0ea5e9';
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.beginPath(); ctx.arc(-8, this.h/2 - 5, 5 + Math.random()*2, 0, Math.PI*2); ctx.fill(); // Left Thruster
+                    ctx.beginPath(); ctx.arc(8, this.h/2 - 5, 5 + Math.random()*2, 0, Math.PI*2); ctx.fill();  // Right Thruster
+                    ctx.shadowBlur = 0;
+
+                    // 2. Aerodynamic Swept Wings
+                    let wingGrad = ctx.createLinearGradient(-this.w/2, 0, this.w/2, 0);
+                    wingGrad.addColorStop(0, '#64748b'); wingGrad.addColorStop(0.5, '#cbd5e1'); wingGrad.addColorStop(1, '#64748b');
+                    ctx.fillStyle = wingGrad;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -this.h/4); // Inner top
+                    ctx.lineTo(-this.w/2, this.h/3); // Outer left wing tip
+                    ctx.lineTo(-this.w/2, this.h/2 - 5); // Outer left bottom
+                    ctx.lineTo(-10, this.h/3); // Inner left bottom
+                    ctx.lineTo(10, this.h/3); // Inner right bottom
+                    ctx.lineTo(this.w/2, this.h/2 - 5); // Outer right bottom
+                    ctx.lineTo(this.w/2, this.h/3); // Outer right wing tip
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Wing Panel Lines
+                    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1;
+                    ctx.stroke();
+
+                    // 3. Central Metallic Fuselage
+                    let bodyGrad = ctx.createLinearGradient(0, -this.h/2, 0, this.h/2);
+                    bodyGrad.addColorStop(0, '#f8fafc'); // Bright nose
+                    bodyGrad.addColorStop(1, '#475569'); // Dark tail
+                    ctx.fillStyle = bodyGrad;
+                    ctx.beginPath();
+                    // Custom streamlined oval
+                    ctx.moveTo(0, -this.h/2);
+                    ctx.bezierCurveTo(-15, -this.h/4, -12, this.h/2, 0, this.h/2 - 2);
+                    ctx.bezierCurveTo(12, this.h/2, 15, -this.h/4, 0, -this.h/2);
+                    ctx.fill();
+
+                    // 4. Detailed Glass Cockpit
+                    let glassGrad = ctx.createLinearGradient(0, -this.h/6 - 5, 0, -this.h/6 + 5);
+                    glassGrad.addColorStop(0, '#7dd3fc');
+                    glassGrad.addColorStop(1, '#0284c7');
+                    ctx.fillStyle = glassGrad;
+                    ctx.beginPath(); 
+                    ctx.ellipse(0, -this.h/8, 5, 10, 0, 0, Math.PI*2); 
+                    ctx.fill();
+                    
+                    // Glass highlight (Reflection)
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath(); 
+                    ctx.ellipse(-2, -this.h/8 - 3, 1.5, 4, Math.PI/8, 0, Math.PI*2); 
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+        };
+
+        let projectiles = [];
+        let enemyProjectiles = [];
+
+        class Projectile {
+            constructor(x, y, isEnemy, targetX, targetY) {
+                this.x = x; this.y = y; this.isEnemy = isEnemy;
+                this.r = isEnemy ? 4 : 3;
+                if (isEnemy && targetX !== undefined) {
+                    let angle = Math.atan2(targetY - y, targetX - x);
+                    this.vx = Math.cos(angle) * 5; this.vy = Math.sin(angle) * 5;
+                } else {
+                    this.vx = 0; this.vy = isEnemy ? 5 : -12;
+                }
+            }
+            update() { this.x += this.vx; this.y += this.vy; }
+            draw() {
+                ctx.save();
+                ctx.shadowBlur = 10; ctx.shadowColor = this.isEnemy ? '#ef4444' : '#38bdf8';
+                ctx.fillStyle = this.isEnemy ? '#fca5a5' : '#e0f2fe';
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI*2); ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        let enemies = [];
+        class Enemy {
+            constructor() {
+                this.r = Math.random() * 12 + 18; // Slightly larger for detail
+                this.x = Math.random() * (GAME_WIDTH - this.r * 2) + this.r;
+                this.y = -this.r;
+                this.speed = Math.random() * 1.5 + 1.0 + (score * 0.005);
+                this.hp = this.r > 24 ? 4 : 2; 
+                this.c = `hsl(${Math.random() * 40 + 340}, 80%, 50%)`; // Red/pink/purple hues
+                this.lastShot = frames + Math.random() * 60; 
+            }
+            update() { 
+                this.y += this.speed; 
+                if (frames > this.lastShot + 90 && Math.random() < 0.05) {
+                    enemyProjectiles.push(new Projectile(this.x, this.y + this.r, true, player.x, player.y));
+                    playEnemyLaser();
+                    this.lastShot = frames;
+                }
+            }
+            draw() {
+                ctx.save(); ctx.translate(this.x, this.y);
+                
+                // Dark Metallic Gradient Body
+                let eGrad = ctx.createLinearGradient(0, -this.r, 0, this.r);
+                eGrad.addColorStop(0, '#334155'); // Slate
+                eGrad.addColorStop(1, '#0f172a'); // Very dark slate
+                
+                ctx.shadowBlur = 10; ctx.shadowColor = this.c;
+                ctx.fillStyle = eGrad; 
+                ctx.strokeStyle = this.c; 
+                ctx.lineWidth = 1.5;
+
+                // Stealth Bomber / Alien Geometry
+                ctx.beginPath();
+                ctx.moveTo(0, this.r); // Nose pointing down
+                ctx.lineTo(-this.r, -this.r); // Left wing tip
+                ctx.lineTo(-this.r/2, -this.r/3); // Inner left indent
+                ctx.lineTo(0, -this.r*0.8); // Back center engine block
+                ctx.lineTo(this.r/2, -this.r/3); // Inner right indent
+                ctx.lineTo(this.r, -this.r); // Right wing tip
+                ctx.closePath(); 
+                ctx.fill(); 
+                ctx.stroke();
+
+                // Detailed Glowing Core (Engine/Eye)
+                ctx.shadowBlur = 15; ctx.shadowColor = this.c;
+                ctx.fillStyle = '#ffffff'; // Hot center
+                ctx.beginPath(); ctx.arc(0, 0, this.r/3, 0, Math.PI*2); ctx.fill();
+                
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = this.c; // Colored outer core
+                ctx.beginPath(); ctx.arc(0, 0, this.r/4, 0, Math.PI*2); ctx.fill();
+                
+                // Mechanical panel lines
+                ctx.strokeStyle = '#475569';
+                ctx.beginPath(); ctx.moveTo(0, this.r); ctx.lineTo(0, this.r/3); ctx.stroke();
+
+                ctx.restore();
+            }
+        }
+
+        // --- GAME LOOP ---
+        function updateHealthUI() {
+            healthDisplay.innerText = `HP: ${player.hp}`;
+            if (player.hp <= 25) { healthDisplay.style.color = '#f87171'; healthDisplay.style.borderColor = 'rgba(239, 68, 68, 0.3)'; }
+            else { healthDisplay.style.color = '#4ade80'; healthDisplay.style.borderColor = 'rgba(74, 222, 128, 0.3)'; }
+        }
+
+        function damagePlayer(amount) {
+            player.hp -= amount; updateHealthUI();
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.4)'; ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+            unlockAchievement('tookDamage', 'Taking Fire!', '🔥');
+            if (player.hp <= 15 && player.hp > 0) unlockAchievement('closeCall', 'Close Call', '⚠️');
+            if (player.hp <= 0) endGame();
+        }
+
+        function handleLogic() {
+            altitude += 2;
+            altDisplay.innerText = `ALT: ${altitude}m`;
+
+            if (frames % 12 === 0) {
+                // Dual blasters from the wings
+                projectiles.push(new Projectile(player.x - 12, player.y - player.h/4, false));
+                projectiles.push(new Projectile(player.x + 12, player.y - player.h/4, false));
+                playPlayerLaser();
+            }
+
+            if (player.y < GAME_HEIGHT * 0.2) unlockAchievement('highFlyer', 'High Flyer', '🦅');
+            if (frames === 3600) unlockAchievement('survivalist', 'Survivalist', '⏳');
+            if (frames % Math.max(30, 80 - Math.floor(score / 5)) === 0) enemies.push(new Enemy());
+
+            const updateArr = (arr) => {
+                for (let i=arr.length-1; i>=0; i--) {
+                    arr[i].update(); arr[i].draw();
+                    if(arr[i].y < -50 || arr[i].y > GAME_HEIGHT+50 || arr[i].x < -50 || arr[i].x > GAME_WIDTH+50 || (arr[i].a !== undefined && arr[i].a <= 0)) {
+                        arr.splice(i, 1);
+                    }
+                }
+            };
+
+            updateArr(particles);
+            updateArr(projectiles);
+            updateArr(enemyProjectiles);
+            updateArr(kits);
+
+            // Handle Health Kits Collision
+            for (let i = kits.length - 1; i >= 0; i--) {
+                if (Math.hypot(player.x - kits[i].x, player.y - kits[i].y) < kits[i].r + 20) {
+                    player.hp = Math.min(100, player.hp + 25);
+                    updateHealthUI();
+                    playHealSound();
+                    kits.splice(i, 1);
+                }
+            }
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                let e = enemies[i];
+                e.update(); e.draw();
+
+                // Hit by player
+                for (let j = projectiles.length - 1; j >= 0; j--) {
+                    let p = projectiles[j];
+                    if (Math.hypot(p.x - e.x, p.y - e.y) < e.r + p.r) {
+                        projectiles.splice(j, 1);
+                        e.hp--;
+                        if (e.hp <= 0) {
+                            explode(e.x, e.y, e.c);
+                            if (Math.random() < 0.10) kits.push(new HealthKit(e.x, e.y));
+                            enemies.splice(i, 1);
+                            score += 10; kills++;
+                            scoreDisplay.innerText = `SCORE: ${score}`;
+                            killsDisplay.innerText = `KILLS: ${kills}`;
+                            
+                            unlockAchievement('firstKill', 'First Blood', '🎯');
+                            if (score >= 100) unlockAchievement('score100', 'Ace Pilot', '⭐');
+                            if (kills >= 25) unlockAchievement('veteran', 'Veteran Pilot', '💀');
+                            break;
+                        } else {
+                            // Hit flash effect
+                            e.c = '#ffffff'; 
+                        }
+                    }
+                }
+
+                if (e && Math.hypot(player.x - e.x, player.y - e.y) < e.r + 15) {
+                    explode(e.x, e.y, e.c); enemies.splice(i, 1); damagePlayer(25);
+                }
+            }
+
+            for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+                let ep = enemyProjectiles[i];
+                if (Math.hypot(player.x - ep.x, player.y - ep.y) < ep.r + 15) {
+                    enemyProjectiles.splice(i, 1); damagePlayer(15); 
+                }
+            }
+        }
+
+        function animate() {
+            if (!isGameRunning) return;
+            drawBackground(); player.draw(); handleLogic();
+            frames++; requestAnimationFrame(animate);
+        }
+
+        function startGame() {
+            startScreen.style.display = 'none'; hud.style.opacity = '1';
+            initAudio(); resetGameLogic();
+        }
+
+        function resetGame() {
+            gameOverScreen.style.display = 'none'; hud.style.opacity = '1';
+            resetGameLogic();
+        }
+
+        function endGame() {
+            isGameRunning = false; hud.style.opacity = '0';
+            explode(player.x, player.y, '#38bdf8'); 
+            setTimeout(() => {
+                gameOverScreen.style.display = 'block';
+                document.getElementById('finalScore').innerText = `SCORE: ${score} | KILLS: ${kills}`;
+            }, 600);
+        }
+
+        function resetGameLogic() {
+            player.x = GAME_WIDTH/2; player.y = GAME_HEIGHT - 80; player.hp = 100; 
+            kills = 0; score = 0; frames = 0; altitude = 0;
+            updateHealthUI();
+            projectiles = []; enemyProjectiles = []; enemies = []; particles = []; kits = [];
+            scoreDisplay.innerText = `SCORE: 0`; killsDisplay.innerText = `KILLS: 0`; altDisplay.innerText = `ALT: 0m`;
+            isGameRunning = true; animate();
+        }
+
+        // --- INPUT CONTROLS ---
+        let isDragging = false;
+        function movePlayer(clientX, clientY, isTouch) {
+            if (!isGameRunning) return;
+            const rect = canvas.getBoundingClientRect();
+            let targetX = (clientX - rect.left) * (canvas.width / rect.width);
+            let targetY = (clientY - rect.top) * (canvas.height / rect.height);
+            if (isTouch) targetY -= 40; 
+            player.x = Math.max(20, Math.min(GAME_WIDTH - 20, targetX));
+            player.y = Math.max(20, Math.min(GAME_HEIGHT - 20, targetY));
+        }
+
+        canvas.addEventListener('touchstart', (e) => { isDragging = true; movePlayer(e.touches[0].clientX, e.touches[0].clientY, true); });
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); if(isDragging) movePlayer(e.touches[0].clientX, e.touches[0].clientY, true); });
+        canvas.addEventListener('touchend', () => isDragging = false);
+
+        canvas.addEventListener('mousedown', (e) => { isDragging = true; movePlayer(e.clientX, e.clientY, false); });
+        canvas.addEventListener('mousemove', (e) => { if(isDragging) movePlayer(e.clientX, e.clientY, false); });
+        window.addEventListener('mouseup', () => isDragging = false);
+        canvas.addEventListener('mouseleave', () => isDragging = false);
+
+        drawBackground();
+    </script>
+</body>
+</html>
